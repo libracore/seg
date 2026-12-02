@@ -561,7 +561,7 @@ def get_picking_list_items(picking_list, item=False):
                     warehouses = []
                 
                 #Item Item Alternative information
-                item_alternative = check_item_alternative(item.get('item_code'), item.get('qty'), only_check=True)
+                item_alternative = check_item_alternative(item.get('item_code'), item.get('qty'))
                 if item_alternative:
                     alternative_warehouses = ", ".join(
                         "{0}({1})".format(wh.get("warehouse", "")[:-6], cint(wh.get('actual_qty')))
@@ -947,7 +947,7 @@ def mark_picking_list(picking_list, user):
     update_user = frappe.db.set_value("Picking List", picking_list, "user", user)
 
 @frappe.whitelist()
-def check_item_alternative(item_code, qty, only_check=False):
+def check_item_alternative(item_code, qty):
     alternative_items = None
     #Check if item is Purchase Item
     is_purchase_item = frappe.get_value("Item", item_code, "is_purchase_item")
