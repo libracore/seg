@@ -10,12 +10,7 @@ frappe.ui.form.on('Sales Invoice',  {
         //Set fixed WIR Percentage from Customer
         set_fixed_wir_percentage(frm);
     },
-    before_save: function(frm) {
-        if (frm.doc.is_return === 0) {
-            // update VOC
-            update_voc(frm);
-        }
-        
+    before_save: function(frm) {        
         update_discout(frm);
         if ((frm.doc.is_return === 1) && (frm.doc.wir_amount > 0)) {
             update_wir_for_sinv_return(frm);
@@ -35,9 +30,6 @@ frappe.ui.form.on('Sales Invoice',  {
             var esr_reference = get_esr_code(pattern);
             cur_frm.set_value("esr_reference", esr_reference);
         }
-        
-        //Update Weight and LSVA
-        get_total_weight();
     },
     refresh: function(frm) {
         if (frm.doc.docstatus == 0) {
@@ -109,6 +101,36 @@ frappe.ui.form.on('Sales Invoice',  {
     validate: function(frm) {
         //Update WIR Amount
         update_wir(frm);
+        
+        if (frm.doc.only_samples == 1) {
+            //Set Rates for Sample Sales Order
+            var taxes = cur_frm.doc.taxes;
+            if (taxes.length > 0) {
+                taxes.forEach(function(entry) {
+                    /* enter VOC target account here */
+                    if (entry.account_head.startsWith("2208 ")) {
+                        frappe.model.set_value("Sales Taxes and Charges", 
+                        entry.name, 'tax_amount', 0);
+                    } 
+                });
+            }
+        } else {
+            if (frm.doc.is_return === 0) {
+                // update VOC
+                update_voc(frm);
+            }
+        }
+        
+        if (frm.doc.picked_up == 1 || frm.doc.only_samples == 1) {
+            frm.doc.taxes.forEach(function(entry) {
+               if (entry.account_head == "2209 Geschuldete LSVA - SEG") {
+                   frappe.model.set_value("Sales Taxes and Charges", entry.name, 'tax_amount', 0);
+               } 
+            });
+        } else {
+            // get total weight, update weight and LSVA
+            getTotalWeight();
+        }
     },
     wir_percent: function(frm) {
         //Update WIR Amount
