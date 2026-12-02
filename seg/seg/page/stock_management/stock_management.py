@@ -560,6 +560,9 @@ def get_picking_list_items(picking_list, item=False):
                 else:
                     warehouses = []
                 
+                #Item Item Alternative information
+                item_alternative = check_item_alternative(item.get('item_code'), item.get('qty'), only_check=True)
+                
                 item_response = {
                             'item_code': item.get('item_code'),
                             'picture': item.get('image') or "",
@@ -573,7 +576,8 @@ def get_picking_list_items(picking_list, item=False):
                                 'so_detail': item.get('so_detail'),
                                 'description': item.get('description'),
                                 'additional_text': item.get('additional_text'),
-                                'is_stock_item': item.get('is_stock_item')
+                                'is_stock_item': item.get('is_stock_item'),
+                                'item_alternative': item_alternative
                             }}
                 
                 response.append(item_response)
@@ -936,7 +940,7 @@ def mark_picking_list(picking_list, user):
     update_user = frappe.db.set_value("Picking List", picking_list, "user", user)
 
 @frappe.whitelist()
-def check_item_alternative(item_code, qty):
+def check_item_alternative(item_code, qty, only_check=False):
     alternative_items = None
     #Check if item is Purchase Item
     is_purchase_item = frappe.get_value("Item", item_code, "is_purchase_item")
@@ -948,8 +952,11 @@ def check_item_alternative(item_code, qty):
     
     if not alternative_items:
         return None
-        #Check if any alternative is on stock on any warehouse
     else:
+        #Check if any alternative is on stock on any warehouse
+        if only_check:
+            return "Hat Artikelalternative: {0}".format(alternative_items[0].get('alternative_item_code'))
+        
         response = None
         for item in alternative_items:
             stock_item = frappe.db.sql("""
