@@ -2268,18 +2268,28 @@ class PickingListItem extends PickingList {
                 'callback': (response) => {
                     if (response.message) {
                         let item_alternative = response.message;
-                        frappe.confirm(
-                            "Artikelalternative " + item_alternative.item_code + " an Lager " + item_alternative.warehouse + " gefunden, möchtest du die Artikel zuerst umbuchen?",
-                            () => {
-                                // on yes
-                                this.restock_item_alternative(this.item, item_alternative.item_code, new_amount, item_alternative.warehouse, this.warehouse, target_item);
-                                window.close();
-                            },
-                            () => {
-                                // on no
-                                return
+                        //Check if Alternative is on Stock on Selected Warehouse
+                        let target_warehouse = item_alternative.warehouses.find(wh => wh.warehouse === this.warehouse);
+                        if (!target_warehouse) {
+                            this.show_error("Alternative nicht an Lagerplatz verfügbar.", "wh-message");
+                        } else {
+                            if (new_amount > target_warehouse.actual_qty) {
+                                this.show_error("Menge der Alternative nicht an Lagerplatz verfügbar.", "wh-message");
+                            } else {
+                                frappe.confirm(
+                                    "Artikelalternative " + item_alternative.item_code + " wird von Lager " + target_warehouse.warehouse + " umgebucht, möchtest du fortfahren?",
+                                    () => {
+                                        // on yes
+                                        this.restock_item_alternative(this.item, item_alternative.item_code, new_amount, this.warehouse, target_item);
+                                        window.close();
+                                    },
+                                    () => {
+                                        // on no
+                                        return
+                                    }
+                                )
                             }
-                        )
+                        }
                     } else {
                         this.show_error("Menge nicht an Lagerplatz verfügbar.", "wh-message");
                     }
@@ -2331,15 +2341,14 @@ class PickingListItem extends PickingList {
         });
     }
     
-    restock_item_alternative(item, alternative_item, new_amount, from_wh, to_wh, target_item) {
+    restock_item_alternative(item, alternative_item, new_amount, warehouse, target_item) {
         frappe.call({
             method: 'seg.seg.page.stock_management.stock_management.restock_item_alternative',
             args: {
                 'alternative_item': alternative_item,
                 'item_code': item,
                 'qty': new_amount,
-                'from_warehouse': from_wh,
-                'to_warehouse': to_wh
+                'warehouse': warehouse
             },
             'callback': (response) => {
                 if ((response.message) && (response.message.success)) {

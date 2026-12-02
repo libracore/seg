@@ -562,7 +562,13 @@ def get_picking_list_items(picking_list, item=False):
                 
                 #Item Item Alternative information
                 item_alternative = check_item_alternative(item.get('item_code'), item.get('qty'), only_check=True)
-                
+                if item_alternative:
+                    alternative_warehouses = ", ".join(
+                        "{0}({1})".format(wh.get("warehouse", "")[:-6], cint(wh.get('actual_qty')))
+                        for wh in item_alternative.get("warehouses", [])
+                        if cint(wh.get("actual_qty")) > 0
+                    )
+                    
                 item_response = {
                             'item_code': item.get('item_code'),
                             'picture': item.get('image') or "",
@@ -577,7 +583,8 @@ def get_picking_list_items(picking_list, item=False):
                                 'description': item.get('description'),
                                 'additional_text': item.get('additional_text'),
                                 'is_stock_item': item.get('is_stock_item'),
-                                'item_alternative': item_alternative
+                                'item_alternative': item_alternative.get('item_code') if item_alternative else None,
+                                'alternative_warehouses': alternative_warehouses if item_alternative else None
                             }}
                 
                 response.append(item_response)
@@ -952,33 +959,28 @@ def check_item_alternative(item_code, qty, only_check=False):
     
     if not alternative_items:
         return None
-    else:
         #Check if any alternative is on stock on any warehouse
-        if only_check:
-            return "Hat Artikelalternative: {0}".format(alternative_items[0].get('alternative_item_code'))
-        
+    else:
         response = None
         for item in alternative_items:
-            stock_item = frappe.db.sql("""
+            warehouses = frappe.db.sql("""
                                         SELECT
                                             `item_code`,
-                                            `warehouse`
+                                            `warehouse`,
+                                            `actual_qty`
                                         FROM
                                             `tabBin`
                                         WHERE
-                                            `actual_qty` >= %(qty)s
-                                        AND
-                                            `item_code` = %(item_code)s
-                                        LIMIT 1;""", {'qty': qty, 'item_code': item.get('item_code') or item.get('alternative_item_code')}, as_dict=True)
+                                            `item_code` = %(item_code)s;""", {'qty': qty, 'item_code': item.get('item_code') or item.get('alternative_item_code')}, as_dict=True)
             
-            if len(stock_item) > 0:
-                response = {'item_code': stock_item[0].get('item_code'), 'warehouse': stock_item[0].get('warehouse')}
+            if len(warehouses) > 0:
+                response = {'item_code': warehouses[0].get('item_code'), 'warehouses': warehouses}
                 break
     
     return response
 
 @frappe.whitelist()
-def restock_item_alternative(alternative_item, item_code, qty, from_warehouse, to_warehouse):
+def restock_item_alternative(alternative_item, item_code, qty, warehouse):
     #Create Material Issue
     issue_entry = frappe.new_doc("Stock Entry")
 
@@ -987,7 +989,7 @@ def restock_item_alternative(alternative_item, item_code, qty, from_warehouse, t
     issue_entry.append("items", {
         'item_code': alternative_item,
         'qty': qty,
-        's_warehouse': from_warehouse
+        's_warehouse': warehouse
     })
     
     try:
@@ -1008,7 +1010,7 @@ def restock_item_alternative(alternative_item, item_code, qty, from_warehouse, t
     receipt_entry.append("items", {
         'item_code': item_code,
         'qty': qty,
-        't_warehouse': to_warehouse,
+        't_warehouse': warehouse,
         'basic_rate': basic_rate
     })
     

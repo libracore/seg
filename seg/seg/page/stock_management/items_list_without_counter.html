@@ -31,7 +31,8 @@
                     
                     {% if item.content.item_alternative %}
                         <div class="item-alternative">
-                            {{ item.content.item_alternative }}
+                            <b>Artikelalternative: {{ item.content.item_alternative }}</b><br>
+                            {{ item.content.alternative_warehouses }}
                         </div>
                     {% endif %}
                 </td>
