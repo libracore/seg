@@ -547,7 +547,9 @@ def get_picking_list_items(picking_list, item=False):
                                 `tabItem` ON `tabItem`.`name` = `tabPicking List Item`.`item_code`
                             WHERE
                                 `tabPicking List Item`.`parent` = %(pl)s
-                            {item_condition};""".format(item_condition=item_condition), {'pl': picking_list}, as_dict=True)
+                            {item_condition}
+                            ORDER BY
+                                `tabPicking List Item`.`idx` ASC;""".format(item_condition=item_condition), {'pl': picking_list}, as_dict=True)
     
     #Prepare response
     if len(items) > 0:
