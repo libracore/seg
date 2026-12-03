@@ -506,6 +506,13 @@
     font-weight: bold;
 }
 
+.item-alternative {
+    font-size: 13px;
+    color: #B71C1C;
+    margin-bottom: 10px;
+    line-height: 1.2;
+}
+
 .item-progress {
     float: right;
     display: inline-block;

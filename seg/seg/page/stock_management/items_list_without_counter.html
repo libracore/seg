@@ -28,6 +28,13 @@
                             {{ item.content.warehouse }}
                         </div>
                     {% endif %}
+                    
+                    {% if item.content.item_alternative %}
+                        <div class="item-alternative">
+                            <b>Artikelalternative: {{ item.content.item_alternative }}</b><br>
+                            {{ item.content.alternative_warehouses }}
+                        </div>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
