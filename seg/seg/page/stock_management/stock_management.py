@@ -524,32 +524,30 @@ def get_picking_list_items(picking_list, item=False):
     info = frappe.get_value("Picking List", picking_list, ["transporter", "has_custom_labels"], as_dict=True)
     
     #Prepare Item condition
-    item_condition = """"""
+    sql = """
+            SELECT
+                `tabPicking List Item`.`name` AS `pl_detail`,
+                `tabPicking List Item`.`item_code` AS `item_code`,
+                `tabPicking List Item`.`item_name` AS `item_name`,
+                `tabPicking List Item`.`qty` AS `qty`,
+                `tabPicking List Item`.`description` AS `description`,
+                `tabPicking List Item`.`additional_text` AS `additional_text`,
+                `tabItem`.`image` AS `image`,
+                `tabPicking List Item`.`so_detail` AS `so_detail`,
+                `tabPicking List Item`.`picked_qty` AS `picked_qty`,
+                `tabPicking List Item`.`warehouse_dict` AS `warehouse_dict`,
+                `tabPicking List Item`.`is_stock_item` AS `is_stock_item`
+            FROM
+                `tabPicking List Item`
+            LEFT JOIN
+                `tabItem` ON `tabItem`.`name` = `tabPicking List Item`.`item_code`
+            WHERE
+                `tabPicking List Item`.`parent` = %(pl)s
+    """
     if item:
-        item_condition = """AND `tabPicking List Item`.`item_code` = '{0}'""".format(item)
-    
-    items = frappe.db.sql("""
-                            SELECT
-                                `tabPicking List Item`.`name` AS `pl_detail`,
-                                `tabPicking List Item`.`item_code` AS `item_code`,
-                                `tabPicking List Item`.`item_name` AS `item_name`,
-                                `tabPicking List Item`.`qty` AS `qty`,
-                                `tabPicking List Item`.`description` AS `description`,
-                                `tabPicking List Item`.`additional_text` AS `additional_text`,
-                                `tabItem`.`image` AS `image`,
-                                `tabPicking List Item`.`so_detail` AS `so_detail`,
-                                `tabPicking List Item`.`picked_qty` AS `picked_qty`,
-                                `tabPicking List Item`.`warehouse_dict` AS `warehouse_dict`,
-                                `tabPicking List Item`.`is_stock_item` AS `is_stock_item`
-                            FROM
-                                `tabPicking List Item`
-                            LEFT JOIN
-                                `tabItem` ON `tabItem`.`name` = `tabPicking List Item`.`item_code`
-                            WHERE
-                                `tabPicking List Item`.`parent` = %(pl)s
-                            {item_condition}
-                            ORDER BY
-                                `tabPicking List Item`.`idx` ASC;""".format(item_condition=item_condition), {'pl': picking_list}, as_dict=True)
+        sql += """ AND `tabPicking List Item`.`item_code` = %(item)s """
+    sql += """ORDER BY `tabPicking List Item`.`idx` ASC;"""
+    items = frappe.db.sql(sql, {'item': item, 'pl': picking_list}, as_dict=True)
     
     #Prepare response
     if len(items) > 0:
