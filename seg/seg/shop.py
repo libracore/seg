@@ -58,12 +58,23 @@ def get_prices(item_code=None, user=None, language="de"):
                 if user == public_prices_user:
                     customer = frappe.get_value("Webshop Settings", "Webshop Settings", "prices_customer")
                 else:
-                    customer  = "None"
+                    customer = "None"
         else:
             customer = "None"
+        
+        lang = "_fr" if language == "fr" else ""
+        
+        item_groups = get_recursive_item_groups(
+            frappe.get_value("Item", item_code, "item_group"))
+        
         # find recursive item groups
-        item_groups = get_recursive_item_groups(frappe.get_value("Item", item_code, "item_group"))
-        sql_query = """SELECT 
+        if item_groups:
+            group_placeholders = ", ".join(f"%(grp_{i})s" for i in range(len(item_groups)))
+        else:
+            group_placeholders = "NULL"
+
+        sql_query = f"""
+            SELECT
                 `raw`.`item_code`,
                 `raw`.`item_name`,
                 `raw`.`item_group`,
@@ -73,15 +84,15 @@ def get_prices(item_code=None, user=None, language="de"):
                 `raw`.`pricing_rule`,
                 `tPR`.`discount_percentage` AS `discount_percentage`,
                 ROUND(((100 - IFNULL(`tPR`.`discount_percentage`, 0))/100) * `raw`.`price_list_rate`, 2) AS `discounted_rate`
-            FROM 
-                (SELECT 
+            FROM
+                (SELECT
                   `tabItem`.`item_code` AS `item_code`,
                   `tabItem`.`item_name{lang}` AS `item_name`,
                   `tabItem Group`.`item_group_name{lang}` AS `item_group`,
                   `tabItem`.`last_purchase_rate` AS `last_purchase_rate`,
                   CONCAT(ROUND(`tabItem`.`weight_per_unit`, 1), " ", `tabItem`.`weight_uom`) AS `stock_uom`,
-                  (SELECT `tabItem Price`.`price_list_rate` 
-                   FROM `tabItem Price` 
+                  (SELECT `tabItem Price`.`price_list_rate`
+                   FROM `tabItem Price`
                    WHERE `tabItem Price`.`item_code` = `tabItem`.`item_code`
                      AND `tabItem Price`.`price_list` = "Standard-Vertrieb") AS `price_list_rate`,
                   (SELECT `tabPricing Rule`.`name`
@@ -89,28 +100,33 @@ def get_prices(item_code=None, user=None, language="de"):
                    LEFT JOIN `tabPricing Rule Item Code` ON `tabPricing Rule Item Code`.`parent` = `tabPricing Rule`.`name`
                    LEFT JOIN `tabPricing Rule Item Group` ON `tabPricing Rule Item Group`.`parent` = `tabPricing Rule`.`name`
                    WHERE `tabPricing Rule`.`selling` = 1
-                     AND `tabPricing Rule`.`customer` = "{customer}"
+                     AND `tabPricing Rule`.`customer` = %(customer)s
                      AND `tabPricing Rule`.`disable` = 0
                      AND (`tabPricing Rule Item Code`.`item_code` = `tabItem`.`item_code`
-                          OR `tabPricing Rule Item Group`.`item_group` IN ({item_groups})
+                          OR `tabPricing Rule Item Group`.`item_group` IN ({group_placeholders})
                           OR `tabPricing Rule Item Group`.`item_group` = "Alle Artikelgruppen")
                    ORDER BY `tabPricing Rule`.`priority` DESC
                    LIMIT 1) AS `pricing_rule`
                 FROM `tabItem`
                 LEFT JOIN `tabItem Group` ON `tabItem`.`item_group` = `tabItem Group`.`name`
-                WHERE (`tabItem`.`item_code` = "{item_code}"
-                  OR (`tabItem`.`variant_of` = "{item_code}" AND `tabItem`.`show_variant_in_website` = 1))
+                WHERE (`tabItem`.`item_code` = %(item_code)s
+                  OR (`tabItem`.`variant_of` = %(item_code)s AND `tabItem`.`show_variant_in_website` = 1))
                   AND `tabItem`.`disabled` = 0
                 ) AS `raw`
             LEFT JOIN `tabPricing Rule` AS `tPR` ON `tPR`.`name` = `raw`.`pricing_rule`
             LEFT JOIN `tabItem Variant Attribute` ON `raw`.`item_code` = `tabItem Variant Attribute`.`parent`
             GROUP BY `raw`.`item_code`
-        """.format(customer=customer, item_code=item_code, item_groups=", ".join('"{w}"'.format(w=w) for w in item_groups), lang = "_fr" if language == "fr" else "")
-        data = frappe.db.sql(sql_query, as_dict=True)
+        """
+
+        params = {"customer": customer, "item_code": item_code}
+        for i, group in enumerate(item_groups):
+            params[f"grp_{i}"] = group
+
+        data = frappe.db.sql(sql_query, params, as_dict=True)
         return data
     except Exception as err:
         return {'error': err}
-        
+
 @frappe.whitelist(allow_guest=True)
 def get_public_prices(item_code=None, language="de"):
     #Get Dummy User for Public prices
@@ -253,21 +269,22 @@ def get_top_products(language="de"):
 def get_products_by_item_group(item_group=None, show_variants=False, language="de"):
     if not item_group:
         return {'error': "Parameter Error: item_group"}
-    if show_variants:
-        condition = ""
-    else:
-        condition = "AND `variant_of` IS NULL"
+
+    lang = "_fr" if language == "fr" else ""
+    condition = "" if show_variants else "AND `variant_of` IS NULL"
+    params = {"item_group": item_group}
+
     products = frappe.db.sql("""
         SELECT `item_code`, `item_name{lang}` AS `item_name`, `image`
         FROM `tabItem`
         WHERE `show_in_website` = 1
           AND `is_sample` = 0
-          AND `item_group` = "{item_group}"
+          AND `item_group` = %(item_group)s
           {condition}
         ORDER BY `weightage` DESC
-        LIMIT 20;""".format(item_group=item_group, condition=condition, lang = "_fr" if language == "fr" else ""), as_dict=True)
+        LIMIT 20;""".format(condition=condition, lang=lang), params, as_dict=True)
     return products
-    
+
 @frappe.whitelist(allow_guest=True)
 def register_newsletter(name=None, email=None):
     if not name:
@@ -298,16 +315,23 @@ def register_newsletter(name=None, email=None):
 def search_products(keyword=None, offset=0, language="de"):
     if not keyword:
         return {'error': "Parameter Error: keyword"}
+
+    offset = cint(offset)
+    lang = "_fr" if language == "fr" else ""
+    keyword_pattern = f"%{keyword}%"
+    params = {"kw": keyword_pattern, "offset": offset}
+
     products = frappe.db.sql("""
         SELECT `item_code`, `item_name{lang}` AS `item_name`, `image`
         FROM `tabItem`
         WHERE `show_in_website` = 1
           AND `is_sample` = 0
-          AND (`item_code` LIKE "%{keyword}%"
-               OR `item_name` LIKE "%{keyword}%")
+          AND (`item_code` LIKE %(kw)s
+               OR `item_name` LIKE %(kw)s)
         ORDER BY `weightage` DESC
         LIMIT 20
-        OFFSET {offset};""".format(keyword=keyword, offset=offset, lang = "_fr" if language == "fr" else ""), as_dict=True)
+        OFFSET %(offset)s""".format(lang=lang), params, as_dict=True)
+
     if len(products) == 0:
         # fallback: on no results, include product description
         products = frappe.db.sql("""
@@ -315,16 +339,20 @@ def search_products(keyword=None, offset=0, language="de"):
             FROM `tabItem`
             WHERE `show_in_website` = 1
               AND `is_sample` = 0
-              AND `description` LIKE "%{keyword}%"
+              AND `description` LIKE %(kw)s
             ORDER BY `weightage` DESC
             LIMIT 20
-            OFFSET {offset};""".format(keyword=keyword, offset=offset, lang = "_fr" if language == "fr" else ""), as_dict=True)
+            OFFSET %(offset)s""".format(lang=lang), params, as_dict=True)
     return products
 
 @frappe.whitelist(allow_guest=True)
 def get_item_details(item_code=None, language="de"):
     if not item_code:
         return {'error': "Parameter Error: item_code"}
+
+    lang = "_fr" if language == "fr" else ""
+    params = {"item_code": item_code}
+
     item_details = frappe.db.sql("""
         SELECT
             `tabItem`.`item_code` AS `item_code`,
@@ -348,19 +376,23 @@ def get_item_details(item_code=None, language="de"):
             `tabItem`
         LEFT JOIN
             `tabUOM` ON `tabUOM`.`name` = `tabItem`.`stock_uom`
-        WHERE `tabItem`.`item_code` = "{item_code}"
+        WHERE `tabItem`.`item_code` = %(item_code)s
           AND (`tabItem`.`show_in_website` = 1 OR `tabItem`.`show_variant_in_website`);
-    """.format(item_code=item_code, lang = "_fr" if language == "fr" else "", desc= "website_description_fr" if language == "fr" else "web_long_description", cust_desc= "custom_website_description_fr" if language == "fr" else "custom_web_long_description", uom = "`tabUOM`.`uom_name_fr`" if language == "fr" else "`tabItem`.`stock_uom`"), as_dict=True)
+    """.format(lang=lang,
+               desc="website_description_fr" if language == "fr" else "web_long_description",
+               cust_desc="custom_website_description_fr" if language == "fr" else "custom_web_long_description",
+               uom="`tabUOM`.`uom_name_fr`" if language == "fr" else "`tabItem`.`stock_uom`"),
+           params, as_dict=True)
     if len(item_details) > 0:
         more_images = frappe.db.sql("""
             SELECT
                 `description{lang}` AS description,
                 `image`
             FROM `tabItem Image`
-            WHERE `parent` = "{item_code}";
-        """.format(item_code=item_code, lang = "_fr" if language == "fr" else ""), as_dict=True)
+            WHERE `parent` = %(item_code)s;
+        """.format(lang=lang), params, as_dict=True)
         item_details[0]['more_images'] = more_images
-        
+
         web_specs = frappe.db.sql("""
             SELECT
                 `custom_label{lang}` AS `label`,
@@ -368,60 +400,63 @@ def get_item_details(item_code=None, language="de"):
                 `idx`,
                 1 AS `source`
             FROM `tabItem Custom Website Specification`
-            WHERE `parent` = "{item_code}"
+            WHERE `parent` = %(item_code)s
             AND `parentfield` = 'website_specifications'
-            
+
             UNION
-            
+
             SELECT
                 `custom_label{lang}` AS `label`,
                 `custom_description{lang}` AS `description`,
                 `idx`,
                 2 AS `source`
             FROM `tabItem Custom Website Specification`
-            WHERE `parent` = "{item_code}"
+            WHERE `parent` = %(item_code)s
             AND `parentfield` = 'custom_website_specifications'
             ORDER BY `source` DESC, `idx` ASC;
-        """.format(item_code=item_code, lang = "_fr" if language == "fr" else ""), as_dict=True)
+        """.format(lang=lang), params, as_dict=True)
         item_details[0]['website_specification'] = web_specs
-        
+
         related_items = frappe.db.sql("""
-            SELECT 
-                `tabItem`.`item_code`, 
+            SELECT
+                `tabItem`.`item_code`,
                 `tabItem`.`item_name{lang}` AS `item_name`,
                 `tabItem`.`image`
             FROM `tabRelated Item`
             LEFT JOIN `tabItem` ON `tabItem`.`item_code` = `tabRelated Item`.`item_code`
-            WHERE `tabRelated Item`.`parent` = "{item_code}"
+            WHERE `tabRelated Item`.`parent` = %(item_code)s
             ORDER BY `weightage` DESC;
-        """.format(item_code=item_code, lang = "_fr" if language == "fr" else ""), as_dict=True)
+        """.format(lang=lang), params, as_dict=True)
         item_details[0]['related_items'] = related_items
-        
+
         variants = frappe.db.sql("""
-            SELECT 
+            SELECT
                 `tabItem`.`item_code`,
                 `tabItem`.`verpackungseinheit` AS `packaging_unit`,
                 `tabItem`.`image`,
                 `tabItem`.`default_variant`
             FROM `tabItem`
-            WHERE `tabItem`.`variant_of` = "{item_code}"
+            WHERE `tabItem`.`variant_of` = %(item_code)s
               AND `tabItem`.`show_variant_in_website` = 1
             ORDER BY `tabItem`.`variant_priority` DESC;
-        """.format(item_code=item_code), as_dict=True)
+        """.format(), params, as_dict=True)
         for v in variants:
+            vparams = {"item_code": v['item_code']}
             variant_attributes = frappe.db.sql("""
-                SELECT 
+                SELECT
                     {attr} AS `attribute`,
                     `tabItem Variant Attribute`.`attribute_value{lang}` AS `attribute_value`,
                     `tSort`.`idx`
                 FROM `tabItem Variant Attribute`
-                LEFT JOIN `tabItem Attribute Value` AS `tSort` ON 
+                LEFT JOIN `tabItem Attribute Value` AS `tSort` ON
                     `tabItem Variant Attribute`.`attribute` = `tSort`.`parent`
                     AND `tabItem Variant Attribute`.`attribute_value` = `tSort`.`attribute_value`
                 LEFT JOIN
                     `tabItem Attribute` ON `tabItem Attribute`.`name` = `tabItem Variant Attribute`.`attribute`
-                WHERE `tabItem Variant Attribute`.`parent` = "{item_code}";
-            """.format(item_code=v['item_code'], lang = "_fr" if language == "fr" else "", attr = "`tabItem Attribute`.`attribute_name_fr`" if language == "fr" else "`tabItem Variant Attribute`.`attribute`"), as_dict=True)
+                WHERE `tabItem Variant Attribute`.`parent` = %(item_code)s;
+            """.format(lang=lang,
+                       attr="`tabItem Attribute`.`attribute_name_fr`" if language == "fr" else "`tabItem Variant Attribute`.`attribute`"),
+                 vparams, as_dict=True)
             v['attributes'] = variant_attributes
             # add more images per variant
             more_images = frappe.db.sql("""
@@ -429,10 +464,10 @@ def get_item_details(item_code=None, language="de"):
                     `description{lang}` AS `description`,
                     `image`
                 FROM `tabItem Image`
-                WHERE `parent` = "{item_code}";
-            """.format(item_code=v['item_code'], lang = "_fr" if language == "fr" else ""), as_dict=True)
-            v['more_images'] = more_images  
-            
+                WHERE `parent` = %(item_code)s;
+            """.format(lang=lang), vparams, as_dict=True)
+            v['more_images'] = more_images
+
             web_specs = frappe.db.sql("""
                 SELECT
                     `label{lang}` AS `label`,
@@ -440,31 +475,32 @@ def get_item_details(item_code=None, language="de"):
                     `idx`,
                     1 AS `source`
                 FROM `tabItem Website Specification`
-                WHERE `parent` = "{item_code}"
-                
+                WHERE `parent` = %(item_code)s
+
                 UNION
-                
+
                 SELECT
                     `custom_label{lang}` AS `label`,
                     `custom_description{lang}` AS `description`,
                     `idx`,
                     2 AS `source`
                 FROM `tabItem Custom Website Specification`
-                WHERE `parent` = "{item_code}"
-                ORDER BY `source` DESC, `idx` ASC;;
-            """.format(item_code=v['item_code'], lang = "_fr" if language == "fr" else ""), as_dict=True)
-            v['website_specification'] = web_specs  
+                WHERE `parent` = %(item_code)s
+                ORDER BY `source` DESC, `idx` ASC;
+            """.format(lang=lang), vparams, as_dict=True)
+            v['website_specification'] = web_specs
         item_details[0]['variants'] = variants
-        
+
         variant_attributes = frappe.db.sql("""
-            SELECT 
-                {attr} AS`attribute`
+            SELECT
+                {attr} AS `attribute`
             FROM
                 `tabItem Variant Attribute`
             LEFT JOIN
                 `tabItem Attribute` ON `tabItem Attribute`.`name` = `tabItem Variant Attribute`.`attribute`
-            WHERE `tabItem Variant Attribute`.`parent` = "{item_code}";
-        """.format(item_code=item_code, attr = "`tabItem Attribute`.`attribute_name_fr`" if language == "fr" else "`tabItem Variant Attribute`.`attribute`"), as_dict=True)
+            WHERE `tabItem Variant Attribute`.`parent` = %(item_code)s;
+        """.format(attr="`tabItem Attribute`.`attribute_name_fr`" if language == "fr" else "`tabItem Variant Attribute`.`attribute`"),
+              params, as_dict=True)
         item_details[0]['variant_attributes'] = variant_attributes
     return item_details
 
