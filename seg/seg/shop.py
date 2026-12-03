@@ -1,4 +1,4 @@
-# Copyright (c) 2017-2022, libracore AG and Contributors
+# Copyright (c) 2017-2026, libracore AG and Contributors
 # License: GNU General Public License v3. See license.txt
 #
 # Open API for headless shops
@@ -141,7 +141,6 @@ def login(usr=None, pwd=None):
     if not pwd:
         return {'error': "Parameter Error: pwd"}
     customers = get_session_customers(usr)
-    frappe.log_error("customers", customers)
     if not customers:
         return {'error': "Customer missing for User {usr}".format(usr=usr)}
     from frappe.auth import LoginManager
