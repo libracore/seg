@@ -95,6 +95,7 @@ frappe.ui.form.on('Sales Order',  {
     },
 	validate: function(frm) {
         if (frm.doc.only_samples == 1) {
+            //Set Rates for Sample Sales Order
             var taxes = cur_frm.doc.taxes;
             if (taxes.length > 0) {
                 taxes.forEach(function(entry) {
@@ -109,8 +110,6 @@ frappe.ui.form.on('Sales Order',  {
             // update VOC
             update_voc(frm);
         }
-        
-        //Set Rates for Sample Sales Order
         
         if (frm.doc.picked_up == 1 || frm.doc.only_samples == 1) {
             frm.doc.taxes.forEach(function(entry) {
@@ -134,6 +133,7 @@ frappe.ui.form.on('Sales Order',  {
         if (!frm.doc.only_samples) {
             cur_frm.set_value("ignore_pricing_rule", 0);
         }
+        //Set Rates for Sample Sales Order
         set_sample_rates(frm);
     }
 });
