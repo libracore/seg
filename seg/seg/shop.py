@@ -1,4 +1,4 @@
-# Copyright (c) 2017-2022, libracore AG and Contributors
+# Copyright (c) 2017-2026, libracore AG and Contributors
 # License: GNU General Public License v3. See license.txt
 #
 # Open API for headless shops
@@ -542,8 +542,8 @@ def get_session_customers(user=None):
         JOIN `tabDynamic Link` AS `tC1` ON `tC1`.`parenttype` = "Contact" 
                                        AND `tC1`.`link_doctype` = "Customer" 
                                        AND `tC1`.`parent` = `tabContact`.`name`
-        WHERE `tabContact`.`user` = "{user}";
-    """.format(user=user), as_dict=True)
+        WHERE `tabContact`.`user` = %(user)s;
+    """, {"user": user}, as_dict=True)
     return customers
     
     
