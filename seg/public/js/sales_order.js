@@ -80,7 +80,9 @@ frappe.ui.form.on('Sales Order',  {
         }
     },
     delivery_date: function(frm) {
-        frm.doc.desired_date = frm.doc.delivery_date;
+        for (let i = 0; i < frm.doc.items.length; i++) {
+            frappe.model.set_value(frm.doc.items[i].doctype, frm.doc.items[i].name, "delivery_date", frm.doc.delivery_date);
+        }
     },
     customer: function(frm) {
         //Set picked up if customer is marked as "always picks up"
