@@ -141,6 +141,7 @@ def login(usr=None, pwd=None):
     if not pwd:
         return {'error': "Parameter Error: pwd"}
     customers = get_session_customers(usr)
+    frappe.log_error("customers", customers)
     if not customers:
         return {'error': "Customer missing for User {usr}".format(usr=usr)}
     from frappe.auth import LoginManager
@@ -542,8 +543,8 @@ def get_session_customers(user=None):
         JOIN `tabDynamic Link` AS `tC1` ON `tC1`.`parenttype` = "Contact" 
                                        AND `tC1`.`link_doctype` = "Customer" 
                                        AND `tC1`.`parent` = `tabContact`.`name`
-        WHERE `tabContact`.`user` = "{user}";
-    """.format(user=user), as_dict=True)
+        WHERE `tabContact`.`user` = %(user)s;
+    """, {"user": user}, as_dict=True)
     return customers
     
     
