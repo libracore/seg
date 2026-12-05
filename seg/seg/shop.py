@@ -216,22 +216,23 @@ def get_child_group(item_group):
     
 def get_translated_child_group(item_group, language, root_call=False):
     groups = []
+    lang_suffix = "_fr" if language == "fr" else ""
     if not root_call:
-        item_group = frappe.db.get_value("Item Group", {"item_group_name_{0}".format(language): item_group}, "name")
-        
+        item_group = frappe.db.get_value("Item Group", {"item_group_name_{0}".format(lang_suffix): item_group}, "name")
+
     sub_groups = frappe.db.sql("""
                                 SELECT
                                     `item_group_name_{lang}` AS `name`
                                 FROM
                                     `tabItem Group`
                                 WHERE
-                                    `parent_item_group` = '{item_group}'
+                                    `parent_item_group` = %s
                                 AND
                                     `is_group` = 1
                                 AND
                                     `show_in_website` = 1
                                 ORDER BY
-                                    `weightage` DESC""".format(lang=language, item_group=item_group), as_dict=True)
+                                    `weightage` DESC""".format(lang=lang_suffix), item_group, as_dict=True)
     for s in sub_groups:
         sg = {}
         sg[s['name']] = get_translated_child_group(s['name'], language)
@@ -527,8 +528,8 @@ def get_addresses():
                                        AND `tA1`.`link_doctype` = "Customer" 
                                        AND `tA1`.`link_name` = `tC1`.`link_name`
         LEFT JOIN `tabAddress` ON `tabAddress`.`name` = `tA1`.`parent`
-        WHERE `tabContact`.`user` = "{user}";
-    """.format(user=frappe.session.user), as_dict=True)
+        WHERE `tabContact`.`user` = %s;
+    """, frappe.session.user, as_dict=True)
     return addresses
 
 def get_session_customers(user=None):
@@ -674,25 +675,27 @@ def assert_only_one_primary_address(address_name, customer):
         FROM `tabDynamic Link` 
         LEFT JOIN `tabAddress` ON `tabAddress`.`name` = `tabDynamic Link`.`parent`
         WHERE 
-            `tabDynamic Link`.`link_name` = "{customer}"
+            `tabDynamic Link`.`link_name` = %(customer)s
             AND `tabDynamic Link`.`link_doctype` = "Customer" 
             AND `tabDynamic Link`.`parenttype` = "Address"
             AND `tabAddress`.`is_primary_address` = 1
-            AND `tabAddress`.`name` != "{address_name}";
-    """.format(customer=customer, address_name=address_name), as_dict=True)
+            AND `tabAddress`.`name` != %(address_name)s;
+    """, {"customer": customer, "address_name": address_name}, as_dict=True)
     # make all others non-primary (db-based to prevent save conflicts
     if primary_addresses:
         for address in primary_addresses:
-            frappe.db.sql("""UPDATE `tabAddress` SET `is_primary_address` = 0 WHERE `name` = "{address}";""".format(address=address.get('name')))
+            frappe.db.sql("""UPDATE `tabAddress` SET `is_primary_address` = 0 WHERE `name` = %(address)s;""", {"address": address.get('name')})
         frappe.db.commit()
     return
     
 @frappe.whitelist()
 def get_delivery_notes(commission=None):
+    params = {"user": frappe.session.user}
     conditions = ""
     if commission:
-        conditions = """ AND `tabDelivery Note`.`commission` LIKE "%{commission}%" """.format(commission=commission)
-    delivery_notes = frappe.db.sql("""
+        conditions = """ AND `tabDelivery Note`.`commission` LIKE %(commission)s """
+        params["commission"] = f"%{commission}%"
+    delivery_notes = frappe.db.sql(f"""
         SELECT 
             `tabDelivery Note`.`name` AS `delivery_note`,
             `tabDelivery Note`.`posting_date` AS `date`,
@@ -706,11 +709,11 @@ def get_delivery_notes(commission=None):
                                        AND `tC1`.`parent` = `tabContact`.`name`
         JOIN `tabDelivery Note` ON `tabDelivery Note`.`customer` = `tC1`.`link_name`
         LEFT JOIN `tabFile` ON `tabFile`.`attached_to_name` = `tabDelivery Note`.`name`
-        WHERE `tabContact`.`user` = "{user}"
+        WHERE `tabContact`.`user` = %(user)s
           AND `tabDelivery Note`.`docstatus` = 1
           {conditions}
         ORDER BY `tabDelivery Note`.`posting_date` DESC;
-    """.format(user=frappe.session.user, conditions=conditions), as_dict=True)
+    """, params, as_dict=True)
     # translate status
     for d in delivery_notes:
         d['status'] = _(d['status'])
@@ -718,10 +721,12 @@ def get_delivery_notes(commission=None):
 
 @frappe.whitelist()
 def get_sales_invoices(commission=None):
+    params = {"user": frappe.session.user}
     conditions = ""
     if commission:
-        conditions = """ AND `tabSales Invoice`.`commission` LIKE "%{commission}%" """.format(commission=commission)
-    sales_invoices = frappe.db.sql("""
+        conditions = """ AND `tabSales Invoice`.`commission` LIKE %(commission)s """
+        params["commission"] = f"%{commission}%"
+    sales_invoices = frappe.db.sql(f"""
         SELECT 
             `tabSales Invoice`.`name` AS `sales_invoice`,
             `tabSales Invoice`.`posting_date` AS `date`,
@@ -737,11 +742,11 @@ def get_sales_invoices(commission=None):
                                        AND `tC1`.`parent` = `tabContact`.`name`
         JOIN `tabSales Invoice` ON `tabSales Invoice`.`customer` = `tC1`.`link_name`
         LEFT JOIN `tabFile` ON `tabFile`.`attached_to_name` = `tabSales Invoice`.`name`
-        WHERE `tabContact`.`user` = "{user}"
+        WHERE `tabContact`.`user` = %(user)s
           AND `tabSales Invoice`.`docstatus` = 1
           {conditions}
         ORDER BY `tabSales Invoice`.`posting_date` DESC;
-    """.format(user=frappe.session.user, conditions=conditions), as_dict=True)
+    """, params, as_dict=True)
     # translate status
     for s in sales_invoices:
         s['status'] = _(s['status'])
@@ -762,11 +767,11 @@ def reorder_delivery_note(delivery_note=None):
         JOIN `tabDelivery Note` ON `tabDelivery Note`.`customer` = `tC1`.`link_name`
         LEFT JOIN `tabDelivery Note Item` ON `tabDelivery Note Item`.`parent` = `tabDelivery Note`.`name`
         LEFT JOIN `tabItem` ON `tabItem`.`item_code` = `tabDelivery Note Item`.`item_code`
-        WHERE `tabContact`.`user` = "{user}"
+        WHERE `tabContact`.`user` = %(user)s
           AND `tabDelivery Note`.`docstatus` = 1
-          AND `tabDelivery Note`.`name` = "{delivery_note}"
+          AND `tabDelivery Note`.`name` = %(delivery_note)s
           AND (`tabItem`.`show_in_website` = 1 OR `tabItem`.`show_variant_in_website` = 1);
-    """.format(user=frappe.session.user, delivery_note=delivery_note), as_dict=True)
+    """, {"user": frappe.session.user, "delivery_note": delivery_note}, as_dict=True)
     return delivery_note_items
 
 @frappe.whitelist()
@@ -785,8 +790,8 @@ def get_profile():
                                        AND `tC1`.`link_doctype` = "Customer" 
                                        AND `tC1`.`parent` = `tabContact`.`name`
         JOIN `tabCustomer` ON `tabCustomer`.`name` = `tC1`.`link_name`
-        WHERE `tabContact`.`user` = "{user}";
-    """.format(user=frappe.session.user), as_dict=True)
+        WHERE `tabContact`.`user` = %s;
+    """, frappe.session.user, as_dict=True)
     return profile
 
 @frappe.whitelist()
@@ -796,8 +801,8 @@ def get_coupon(coupon=None):
     coupons = frappe.db.sql("""
         SELECT `discount`
         FROM `tabCoupon`
-        WHERE `code` = "{coupon}";
-    """.format(coupon=coupon), as_dict=True)
+        WHERE `code` = %(coupon)s;
+    """, {"coupon": coupon}, as_dict=True)
     return coupons
 
 @frappe.whitelist()
@@ -826,10 +831,10 @@ def get_visualisations():
                                        AND `tC1`.`link_doctype` = "Customer" 
                                        AND `tC1`.`parent` = `tabContact`.`name`
         JOIN `tabVisualisation` ON `tabVisualisation`.`customer` = `tC1`.`link_name`
-        WHERE `tabContact`.`user` = "{user}"
+        WHERE `tabContact`.`user` = %s
         GROUP BY `tabVisualisation`.`name`
         ORDER BY `tabVisualisation`.`date` DESC;
-    """.format(user=frappe.session.user), as_dict=True)
+    """, frappe.session.user, as_dict=True)
     for v in visualisations:
         v['before_images'] = (v['before_images'] or "").split("::")
         v['after_images'] = (v['after_images'] or "").split("::")
@@ -1111,11 +1116,11 @@ def get_item_order_count(item=None, user=None):
             `tabSales Order Item`.`item_code` AS `item_code`
         FROM `tabSales Order Item`
         LEFT JOIN `tabSales Order` ON `tabSales Order`.`name` = `tabSales Order Item`.`parent`
-        WHERE `tabSales Order Item`.`item_code` = "{item_code}"
-          AND `tabSales Order`.`customer` = "{customer}"
+        WHERE `tabSales Order Item`.`item_code` = %(item_code)s
+          AND `tabSales Order`.`customer` = %(customer)s
           AND `tabSales Order`.`docstatus` = 1;
-    """.format(customer=customer, item_code=item)
-    data = frappe.db.sql(sql_query, as_dict=True)
+    """
+    data = frappe.db.sql(sql_query, {"item_code": item, "customer": customer}, as_dict=True)
     if len(data) > 0 and data[0]['item_code'] is not None:
         return data[0]
     else:
@@ -1204,12 +1209,12 @@ def get_favorite_items(language="de"):
             FROM `tabItem`
             WHERE (`show_in_website` = 1 OR `show_variant_in_website`)
               AND `is_sample` = 0
-              AND `_liked_by` LIKE "%{user}%"
+              AND `_liked_by` LIKE %s
         ) AS `raw`
         GROUP BY `item_code`
         ORDER BY `weightage` DESC
         LIMIT 20
-        ;""".format(user=frappe.session.user, lang = "_fr" if language == "fr" else ""), as_dict=True)
+        ;""".format(lang = "_fr" if language == "fr" else ""), f"%{frappe.session.user}%", as_dict=True)
     return products
     
 @frappe.whitelist()
