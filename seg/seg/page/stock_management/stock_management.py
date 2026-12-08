@@ -159,7 +159,11 @@ def get_free_warehouse():
     return empty_wh
 
 @frappe.whitelist()
-def get_filter_warehouses(item):
+def get_filter_warehouses(item, check_alternative=False):
+    if check_alternative:
+        item_alternative = check_item_alternative(item)
+        if item_alternative:
+            item = item_alternative.get('item_code')
     warehouses = get_item_warehouse(item)
     warehouse_list = [row.warehouse for row in warehouses]
     return warehouse_list
@@ -561,7 +565,7 @@ def get_picking_list_items(picking_list, item=False):
                     warehouses = []
                 
                 #Item Item Alternative information
-                item_alternative = check_item_alternative(item.get('item_code'), item.get('qty'))
+                item_alternative = check_item_alternative(item.get('item_code'))
                 if item_alternative:
                     alternative_warehouses = ", ".join(
                         "{0}({1})".format(wh.get("warehouse", "")[:-6], cint(wh.get('actual_qty')))
@@ -947,7 +951,7 @@ def mark_picking_list(picking_list, user):
     update_user = frappe.db.set_value("Picking List", picking_list, "user", user)
 
 @frappe.whitelist()
-def check_item_alternative(item_code, qty):
+def check_item_alternative(item_code):
     alternative_items = None
     #Check if item is Purchase Item
     is_purchase_item = frappe.get_value("Item", item_code, "is_purchase_item")
@@ -971,7 +975,7 @@ def check_item_alternative(item_code, qty):
                                         FROM
                                             `tabBin`
                                         WHERE
-                                            `item_code` = %(item_code)s;""", {'qty': qty, 'item_code': item.get('item_code') or item.get('alternative_item_code')}, as_dict=True)
+                                            `item_code` = %(item_code)s;""", {'item_code': item.get('item_code') or item.get('alternative_item_code')}, as_dict=True)
             
             if len(warehouses) > 0:
                 response = {'item_code': warehouses[0].get('item_code'), 'warehouses': warehouses}
