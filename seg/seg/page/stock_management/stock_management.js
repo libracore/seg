@@ -1231,6 +1231,7 @@ class StockTransferPage extends StockManagementClass {
 	constructor(key, label) {
 		super(key, label);
         this.warehouses;
+        this.item_warehouses;
 	}
 
 	init() {
@@ -1469,6 +1470,7 @@ class StockTransferPage extends StockManagementClass {
                     this.item = this.item_link_field.get_value();
                     //Show Items and Warehouses when Item has been scanned
                     this.display_items_and_warehouses()
+                    this.save_item_warehouses(this.item);
 				}
             },
             only_input: true
@@ -1487,8 +1489,10 @@ class StockTransferPage extends StockManagementClass {
                 options: "Warehouse",
                 fieldname: "from_warehouse",
                 get_query: () => ({
+                    
                     filters: {
-                        is_group: 0
+                        is_group: 0,
+                        name: ["in", this.item_warehouses || []]
                     }
                 }),
 				change: () => {
@@ -1553,6 +1557,23 @@ class StockTransferPage extends StockManagementClass {
 		});
     }
     
+    save_item_warehouses(item) {
+        if (item) {
+            frappe.call({
+                method: 'seg.seg.page.stock_management.stock_management.get_filter_warehouses',
+                args: {
+                    'item': item
+                },
+                callback: (response) => {
+                    if (response.message) {
+                        this.item_warehouses = response.message;
+                    }
+                }
+            });
+        } else {
+            this.item_warehouses = [];
+        }
+    }
 }
 
 //Picking Page
