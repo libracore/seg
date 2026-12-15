@@ -17,7 +17,7 @@
    "field_name": "rate",
    "idx": 0,
    "is_system_generated": 1,
-   "modified": "2026-12-02 09:22:40.810257",
+   "modified": "2026-12-09 10:13:32.480064",
    "modified_by": "Administrator",
    "module": null,
    "name": "Packed Item-rate-read_only",
