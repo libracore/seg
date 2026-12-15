@@ -291,11 +291,33 @@ def get_item_group_data(filter_data, item_group, employee):
     return return_data
 
 def get_pdf_data(from_date, to_date, item_group, item_groups, employee_condition):
+    #Get 1000er Item group
+    special_item_group = frappe.get_value("SEG Settings", "SEG Settings", "free_text_item_group")
+    
+    #Prepare Values
+    values = {
+        'item_group': item_group,
+        'from_date': from_date,
+        'to_date': to_date,
+        'item_groups': tuple(item_groups),
+    }
+
+    if special_item_group:
+        #Use different 
+        purchase_price = (
+            "CASE WHEN `tabItem`.`item_group` = %(special_item_group)s "
+            "THEN `tabDelivery Note Item`.`purchase_price` "
+            "ELSE `tabItem`.`seg_purchase_price` END"
+        )
+        values['special_item_group'] = special_item_group
+    else:
+        purchase_price = "`tabItem`.`seg_purchase_price`"
+
     data = frappe.db.sql("""
                             SELECT 
                                 %(item_group)s AS `item_group`,
                                 SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100)) AS `net_turnover`,
-                                ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`)) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_seg_price`
+                                ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * {purchase_price})) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_seg_price`
                             FROM
                                 `tabDelivery Note Item`
                             LEFT JOIN
@@ -317,8 +339,8 @@ def get_pdf_data(from_date, to_date, item_group, item_groups, employee_condition
                             AND
                                 `tabItem`.`item_group` IN %(item_groups)s
                             {employee_condition}
-                            ;""".format(employee_condition=employee_condition), {'item_group': item_group, 'from_date': from_date, 'to_date': to_date, 'item_groups': tuple(item_groups)}, as_dict=True)
-    
+                            ;""".format(employee_condition=employee_condition, purchase_price=purchase_price), values, as_dict=True)
+
     return data
 
 def map_employee(employee):

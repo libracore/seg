@@ -7,6 +7,8 @@
  "field_order": [
   "free_text_item_section",
   "free_text_item",
+  "column_break_nwut",
+  "free_text_item_group",
   "price_rule_section",
   "priorities",
   "sec_nextcloud",
@@ -300,11 +302,22 @@
    "label": "Taxes Template for Sales Order",
    "options": "Sales Taxes and Charges Template",
    "reqd": 1
+  },
+  {
+   "fieldname": "column_break_nwut",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "free_text_item_group",
+   "fieldtype": "Link",
+   "label": "Free Text Item Group",
+   "options": "Item Group",
+   "reqd": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-09-16 08:52:14.171482",
+ "modified": "2026-12-15 14:20:23.007798",
  "modified_by": "Administrator",
  "module": "SEG",
  "name": "SEG Settings",
