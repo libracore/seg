@@ -121,16 +121,35 @@ def create_picking_list(doc):
     for item in so_doc.get('items'):
         picking_list_qty = item.get('qty') - item.get('picking_list_qty')
         if picking_list_qty > 0:
-            picking_list.append("items", {
-                'item_code': item.get('item_code'),
-                'qty': picking_list_qty,
-                'uom': item.get('uom'),
-                'so_detail': item.get('name'),
-                'description': item.get('description'),
-                'additional_text': item.get('color'),
-                'is_stock_item': frappe.get_value("Item", item.get('item_code'), "is_stock_item")
-            })
-        
+            #Check if Item is Product bundle
+            is_product_bundle = check_product_bundle(item.get('item_code'))
+            if not is_product_bundle:
+                picking_list.append("items", {
+                    'item_code': item.get('item_code'),
+                    'qty': picking_list_qty,
+                    'uom': item.get('uom'),
+                    'so_detail': item.get('name'),
+                    'description': item.get('description'),
+                    'additional_text': item.get('color'),
+                    'is_stock_item': frappe.get_value("Item", item.get('item_code'), "is_stock_item")
+                })
+            else:
+                #get product bundle
+                product_bundle = frappe.get_doc("Product Bundle", is_product_bundle)
+                
+                #Add all items of Product Bundle to Picking List
+                for pb_item in product_bundle.get('items'):
+                    picking_list.append("items", {
+                        'item_code': pb_item.get('item_code'),
+                        'qty': picking_list_qty * pb_item.get('qty'),
+                        'uom': pb_item.get('uom'),
+                        'so_detail': item.get('name'),
+                        'description': item.get('description'),
+                        'additional_text': item.get('color'),
+                        'is_stock_item': frappe.get_value("Item", pb_item.get('item_code'), "is_stock_item"),
+                        'belongs_to_product_bundle': 1,
+                        'product_bundle': is_product_bundle
+                    })
     try:
         picking_list.insert()
         return {'name': picking_list.name, 'success': 1, 'error': 0}
@@ -164,3 +183,9 @@ def update_picking_list(self, event):
         
     picking_list.save()
     return
+
+def check_product_bundle(item_code):
+    product_bundle = frappe.get_list("Product Bundle", filters={'new_item_code': item_code}, fields=["name"])
+    if not product_bundle:
+        return False
+    return product_bundle[0].get('name')
