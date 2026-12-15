@@ -26,6 +26,11 @@
                             {{ item.content.additional_text }}
                         </div>
                     {% endif %}
+                    {% if item.content.belongs_to_product_bundle %}
+                        <div class="product-bundle-info">
+                            Produkt-Bundle: {{ item.content.product_bundle }}
+                        </div>
+                    {% endif %}
                 </td>
 
             </tr>

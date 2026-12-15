@@ -541,7 +541,9 @@ def get_picking_list_items(picking_list, item=False):
                 `tabPicking List Item`.`so_detail` AS `so_detail`,
                 `tabPicking List Item`.`picked_qty` AS `picked_qty`,
                 `tabPicking List Item`.`warehouse_dict` AS `warehouse_dict`,
-                `tabPicking List Item`.`is_stock_item` AS `is_stock_item`
+                `tabPicking List Item`.`is_stock_item` AS `is_stock_item`,
+                `tabPicking List Item`.`belongs_to_product_bundle` AS `belongs_to_product_bundle`,
+                `tabPicking List Item`.`product_bundle` AS `product_bundle`
             FROM
                 `tabPicking List Item`
             LEFT JOIN
@@ -589,7 +591,9 @@ def get_picking_list_items(picking_list, item=False):
                                 'additional_text': item.get('additional_text'),
                                 'is_stock_item': item.get('is_stock_item'),
                                 'item_alternative': item_alternative.get('item_code') if item_alternative else None,
-                                'alternative_warehouses': alternative_warehouses if item_alternative else None
+                                'alternative_warehouses': alternative_warehouses if item_alternative else None,
+                                'belongs_to_product_bundle': item.get('belongs_to_product_bundle'),
+                                'product_bundle': item.get('product_bundle')
                             }}
                 
                 response.append(item_response)
