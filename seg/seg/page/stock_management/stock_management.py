@@ -48,10 +48,11 @@ def get_item_locations(item_code):
     if len(warehouses) > 0:
         wh_info = ""
         for index, wh in enumerate(warehouses):
-            if index == 0:
-                wh_info += "{0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
-            else:
-                wh_info += ", {0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
+            if wh.get('actual_qty') > 0:
+                if index == 0:
+                    wh_info += "{0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
+                else:
+                    wh_info += ", {0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
     else:
         wh_info = None
     
