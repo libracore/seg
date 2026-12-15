@@ -27,13 +27,7 @@ def get_columns():
     ]
     return columns
 
-def get_data(filters):
-    #Prepare Employee condition
-    if filters.get('employee'):
-        employee_condition = """AND `tabSales Team`.`sales_person` = '{0}'""".format(filters.get('employee'))
-    else:
-        employee_condition = """"""
-    
+def get_data(filters):    
     #Get Item Groups
     if filters.get('item_group'):
         main_group = filters.get('item_group')
@@ -48,38 +42,51 @@ def get_data(filters):
         item_groups = [dp]
         item_groups = get_child_groups(dp, item_groups)
         
-        data = frappe.db.sql("""
-                                SELECT 
-                                    %(item_group)s AS `item_group`,
-                                    SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100)) AS `net_turnover`,
-                                    SUM(`tabDelivery Note Item`.`qty` * IFNULL(`tabStock Ledger Entry`.`valuation_rate`, `tabItem`.`last_purchase_rate`)) AS `total_purchase`,
-                                    (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - (SUM(`tabDelivery Note Item`.`qty` * IFNULL(`tabStock Ledger Entry`.`valuation_rate`, `tabItem`.`last_purchase_rate`))) AS `db_purchase_price_chf`,
-                                    ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - (SUM(`tabDelivery Note Item`.`qty` * IFNULL(`tabStock Ledger Entry`.`valuation_rate`, `tabItem`.`last_purchase_rate`)))) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_purchase_price`,
-                                    SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`) AS `total_seg_purchase`,
-                                    (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`) AS `db_seg_price_chf`,
-                                    ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`)) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_seg_price`
-                                FROM
-                                    `tabDelivery Note Item`
-                                LEFT JOIN
-                                    `tabItem` ON `tabItem`.`item_code` = `tabDelivery Note Item`.`item_code`
-                                LEFT JOIN   
-                                    `tabDelivery Note` ON `tabDelivery Note`.`name` = `tabDelivery Note Item`.`parent`
-                                LEFT JOIN
-                                    `tabSales Team` ON `tabDelivery Note`.`customer` = `tabSales Team`.`parent`
-                                LEFT JOIN
-                                    `tabCustomer` ON `tabDelivery Note`.`customer` = `tabCustomer`.`name`
-                                LEFT JOIN
-                                    `tabStock Ledger Entry` ON `tabStock Ledger Entry`.`voucher_no` = `tabDelivery Note`.`name` 
-                                AND
-                                    `tabStock Ledger Entry`.`voucher_detail_no` = `tabDelivery Note Item`.`name`
-                                WHERE
-                                    `tabDelivery Note`.`docstatus` = 1
-                                AND
-                                    `tabDelivery Note`.`posting_date` BETWEEN %(from_date)s AND %(to_date)s
-                                AND
-                                    `tabItem`.`item_group` IN %(item_groups)s
-                                {employee_condition}
-                                ;""".format(employee_condition=employee_condition), {'item_group': dp, 'from_date': filters.get('from_date'), 'to_date': filters.get('to_date'), 'item_groups': tuple(item_groups), 'employee_condition': employee_condition}, as_dict=True)
+        sql_query = """
+            SELECT 
+                %(item_group)s AS `item_group`,
+                SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100)) AS `net_turnover`,
+                SUM(`tabDelivery Note Item`.`qty` * IFNULL(`tabStock Ledger Entry`.`valuation_rate`, `tabItem`.`last_purchase_rate`)) AS `total_purchase`,
+                (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - (SUM(`tabDelivery Note Item`.`qty` * IFNULL(`tabStock Ledger Entry`.`valuation_rate`, `tabItem`.`last_purchase_rate`))) AS `db_purchase_price_chf`,
+                ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - (SUM(`tabDelivery Note Item`.`qty` * IFNULL(`tabStock Ledger Entry`.`valuation_rate`, `tabItem`.`last_purchase_rate`)))) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_purchase_price`,
+                SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`) AS `total_seg_purchase`,
+                (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`) AS `db_seg_price_chf`,
+                ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * `tabItem`.`seg_purchase_price`)) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_seg_price`
+            FROM
+                `tabDelivery Note Item`
+            LEFT JOIN
+                `tabItem` ON `tabItem`.`item_code` = `tabDelivery Note Item`.`item_code`
+            LEFT JOIN   
+                `tabDelivery Note` ON `tabDelivery Note`.`name` = `tabDelivery Note Item`.`parent`
+            LEFT JOIN
+                `tabSales Team` ON `tabDelivery Note`.`customer` = `tabSales Team`.`parent`
+            LEFT JOIN
+                `tabCustomer` ON `tabDelivery Note`.`customer` = `tabCustomer`.`name`
+            LEFT JOIN
+                `tabStock Ledger Entry` ON `tabStock Ledger Entry`.`voucher_no` = `tabDelivery Note`.`name` 
+            AND
+                `tabStock Ledger Entry`.`voucher_detail_no` = `tabDelivery Note Item`.`name`
+            WHERE
+                `tabDelivery Note`.`docstatus` = 1
+            AND
+                `tabDelivery Note`.`posting_date` BETWEEN %(from_date)s AND %(to_date)s
+            AND
+                `tabItem`.`item_group` IN %(item_groups)s
+            """
+        if filters.get('employee'):
+            sql_query += """ AND `tabSales Team`.`sales_person` = %(employee)s """
+            
+        data = frappe.db.sql(
+            sql_query, 
+            {
+                'item_group': dp, 
+                'from_date': filters.get('from_date'), 
+                'to_date': filters.get('to_date'), 
+                'item_groups': tuple(item_groups), 
+                'employee': filters.get('employee')
+            }, 
+            as_dict=True
+        )
         
         #Add Item Group Prio
         data[0]['item_group_prio'] = cint(frappe.get_value("Item Group", dp, "item_group_priority"))
@@ -247,26 +254,20 @@ def create_pdf(header_data, filter_data, sales_persons):
     # ~ return "{0}private/files/{1}".format(base_path, file_name)
     
 def get_item_group_data(filter_data, item_group, employee):
-    #Prepare Employee condition
-    if employee:
-        employee_condition = """AND `tabSales Team`.`sales_person` = '{0}'""".format(employee)
-    else:
-        employee_condition = """"""
-    
     item_groups = [item_group]
     item_groups = get_child_groups(item_group, item_groups)
     
     #Collect Item Group, Priority, Net Turnover for current Week, DB for Current Week
-    main_data = get_pdf_data(filter_data.get('from_date'), filter_data.get('to_date'), item_group, item_groups, employee_condition)
+    main_data = get_pdf_data(filter_data.get('from_date'), filter_data.get('to_date'), item_group, item_groups, employee)
     
     #Collect Year To Date Data
     first_day_of_year = "{0}-01-01".format(filter_data.get('actual_year'))
-    year_to_date = get_pdf_data(first_day_of_year, filter_data.get('to_date'), item_group, item_groups, employee_condition)
+    year_to_date = get_pdf_data(first_day_of_year, filter_data.get('to_date'), item_group, item_groups, employee)
     
     #Collect Year To Date Data from Last Year
     first_day_previous_year = "{0}-01-01".format(filter_data.get('previous_year'))
     today_previous_year = add_years(filter_data.get('to_date'), -1)
-    prev_year_to_date = get_pdf_data(first_day_previous_year, today_previous_year, item_group, item_groups, employee_condition)
+    prev_year_to_date = get_pdf_data(first_day_previous_year, today_previous_year, item_group, item_groups, employee)
     
     #Collect weekly averages for this and last year (YtD Turnover / Calendar week)
     weeks = getdate(filter_data.get('to_date')).isocalendar().week
@@ -290,7 +291,7 @@ def get_item_group_data(filter_data, item_group, employee):
     
     return return_data
 
-def get_pdf_data(from_date, to_date, item_group, item_groups, employee_condition):
+def get_pdf_data(from_date, to_date, item_group, item_groups, employee=None):
     #Get 1000er Item group
     special_item_group = frappe.get_value("SEG Settings", "SEG Settings", "free_text_item_group")
     
@@ -300,46 +301,50 @@ def get_pdf_data(from_date, to_date, item_group, item_groups, employee_condition
         'from_date': from_date,
         'to_date': to_date,
         'item_groups': tuple(item_groups),
+        'employee': employee
     }
 
     if special_item_group:
         #Use different 
-        purchase_price = (
+        values['purchase_price'] = (
             "CASE WHEN `tabItem`.`item_group` = %(special_item_group)s "
             "THEN `tabDelivery Note Item`.`purchase_price` "
             "ELSE `tabItem`.`seg_purchase_price` END"
         )
         values['special_item_group'] = special_item_group
     else:
-        purchase_price = "`tabItem`.`seg_purchase_price`"
+        values['purchase_price'] = "`tabItem`.`seg_purchase_price`"
 
-    data = frappe.db.sql("""
-                            SELECT 
-                                %(item_group)s AS `item_group`,
-                                SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100)) AS `net_turnover`,
-                                ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * {purchase_price})) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_seg_price`
-                            FROM
-                                `tabDelivery Note Item`
-                            LEFT JOIN
-                                `tabItem` ON `tabItem`.`item_code` = `tabDelivery Note Item`.`item_code`
-                            LEFT JOIN   
-                                `tabDelivery Note` ON `tabDelivery Note`.`name` = `tabDelivery Note Item`.`parent`
-                            LEFT JOIN
-                                `tabSales Team` ON `tabDelivery Note`.`customer` = `tabSales Team`.`parent`
-                            LEFT JOIN
-                                `tabCustomer` ON `tabDelivery Note`.`customer` = `tabCustomer`.`name`
-                            LEFT JOIN
-                                `tabStock Ledger Entry` ON `tabStock Ledger Entry`.`voucher_no` = `tabDelivery Note`.`name` 
-                            AND
-                                `tabStock Ledger Entry`.`voucher_detail_no` = `tabDelivery Note Item`.`name`
-                            WHERE
-                                `tabDelivery Note`.`docstatus` = 1
-                            AND
-                                `tabDelivery Note`.`posting_date` BETWEEN %(from_date)s AND %(to_date)s
-                            AND
-                                `tabItem`.`item_group` IN %(item_groups)s
-                            {employee_condition}
-                            ;""".format(employee_condition=employee_condition, purchase_price=purchase_price), values, as_dict=True)
+    sql_query = """
+        SELECT 
+            %(item_group)s AS `item_group`,
+            SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100)) AS `net_turnover`,
+            ((SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) - SUM(`tabDelivery Note Item`.`qty` * %(purchase_price)s )) * 100 / (SUM((`tabDelivery Note Item`.`net_amount`) * ((100 - `tabCustomer`.`rueckverguetung`) / 100))) AS `db_seg_price`
+        FROM
+            `tabDelivery Note Item`
+        LEFT JOIN
+            `tabItem` ON `tabItem`.`item_code` = `tabDelivery Note Item`.`item_code`
+        LEFT JOIN   
+            `tabDelivery Note` ON `tabDelivery Note`.`name` = `tabDelivery Note Item`.`parent`
+        LEFT JOIN
+            `tabSales Team` ON `tabDelivery Note`.`customer` = `tabSales Team`.`parent`
+        LEFT JOIN
+            `tabCustomer` ON `tabDelivery Note`.`customer` = `tabCustomer`.`name`
+        LEFT JOIN
+            `tabStock Ledger Entry` ON `tabStock Ledger Entry`.`voucher_no` = `tabDelivery Note`.`name` 
+        AND
+            `tabStock Ledger Entry`.`voucher_detail_no` = `tabDelivery Note Item`.`name`
+        WHERE
+            `tabDelivery Note`.`docstatus` = 1
+        AND
+            `tabDelivery Note`.`posting_date` BETWEEN %(from_date)s AND %(to_date)s
+        AND
+            `tabItem`.`item_group` IN %(item_groups)s
+        """
+    if employee:
+        sql_query += """ AND `tabSales Team`.`sales_person` = %(employee)s """
+        
+    data = frappe.db.sql(sql_query, values, as_dict=True)
 
     return data
 
