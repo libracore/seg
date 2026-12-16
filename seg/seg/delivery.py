@@ -148,7 +148,9 @@ def create_picking_list(doc):
                         'additional_text': item.get('color'),
                         'is_stock_item': frappe.get_value("Item", pb_item.get('item_code'), "is_stock_item"),
                         'belongs_to_product_bundle': 1,
-                        'product_bundle': is_product_bundle
+                        'product_bundle': is_product_bundle,
+                        'product_bundle_item_name': pb_item.get('name'),
+                        'bundle_parent_so': item.get('name')
                     })
     try:
         picking_list.insert()
