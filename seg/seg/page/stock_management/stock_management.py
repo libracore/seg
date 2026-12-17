@@ -808,7 +808,7 @@ def create_delivery_note(picking_list, items):
                             set_product_bundles.append(item.get('content').get('bundle_parent_so'))
                             #Get Sales Order Item Information
                             item_doc = get_so_information(item.get('content').get('bundle_parent_so'))
-                            delivery_note = add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc)
+                            delivery_note = add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=True)
             else:
                 delivery_note.append("items", {
                                         'item_code': item.get('item_code'),
@@ -843,14 +843,15 @@ def create_delivery_note(picking_list, items):
         frappe.log_error("Stock Management Error", "EIn Fehler beim erstellen eines Lieferscheins ist aufgetreten:<br><br>{0}".format(Err))
         return {'success': 0}
 
-def add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc):
+def add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=False):
+    frappe.log_error("item", item)
     delivery_note.append("items", {
-                            'item_code': item.get('content').get('item_code'),
-                            'qty': item_with_wh.get('qty'),
+                            'item_code': item.get('content').get('product_bundle') if prodcut_bundle else item.get('item_code'),
+                            'qty': item_doc.get('qty') if prodcut_bundle else item_with_wh.get('qty'),
                             'description': item_doc.get('description'),
-                            'warehouse': item_with_wh.get('warehouse'),
-                            'pl_detail': item.get('content').get('pl_detail'),
-                            'so_detail': item.get('content').get('so_detail'),
+                            'warehouse': item_doc.get('warehouse') if prodcut_bundle else item_with_wh.get('warehouse'),
+                            'pl_detail': None if prodcut_bundle else item.get('content').get('pl_detail'),
+                            'so_detail': item_doc.get('name') if prodcut_bundle else item.get('content').get('so_detail'),
                             'against_sales_order': picking_list_doc.get('sales_order'),
                             'price_list_rate': item_doc.get('price_list_rate'),
                             'base_price_list_rate': item_doc.get('base_price_list_rate'),
@@ -872,8 +873,8 @@ def add_packed_item(delivery_note, item, item_with_wh, item_doc, picking_list_do
     packed_item_doc = frappe.get_doc("Packed Item", item.get('content').get('product_bundle_item_name'))
     
     delivery_note.append("packed_items", {
-                            'parent_item': item.get('content').get('product_bundle'),
-                            'item_code': item.get('item_code'),
+                            'parent_item': packed_item_doc.get('parent_item'),
+                            'item_code': packed_item_doc.get('item_code'),
                             'qty': item_with_wh.get('qty'),
                             'description': packed_item_doc.get('description'),
                             'warehouse': item_with_wh.get('warehouse'),
@@ -886,8 +887,10 @@ def get_so_information(so_detail):
                 "Sales Order Item",
                 so_detail,
                 [
+                    "name",
                     "price_list_rate",
                     "description",
+                    "qty",
                     "color",
                     "base_price_list_rate",
                     "margin_type",
@@ -898,7 +901,8 @@ def get_so_information(so_detail):
                     "distributed_discount_amount",
                     "base_rate_with_margin",
                     "rate",
-                    "base_rate"
+                    "base_rate",
+                    "warehouse"
                 ],
                 as_dict=True
             )

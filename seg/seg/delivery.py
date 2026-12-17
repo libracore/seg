@@ -134,24 +134,21 @@ def create_picking_list(doc):
                     'is_stock_item': frappe.get_value("Item", item.get('item_code'), "is_stock_item")
                 })
             else:
-                #get product bundle
-                product_bundle = frappe.get_doc("Product Bundle", is_product_bundle)
-                
                 #Add all items of Product Bundle to Picking List
-                for pb_item in product_bundle.get('items'):
-                    picking_list.append("items", {
-                        'item_code': pb_item.get('item_code'),
-                        'qty': picking_list_qty * pb_item.get('qty'),
-                        'uom': pb_item.get('uom'),
-                        'so_detail': item.get('name'),
-                        'description': item.get('description'),
-                        'additional_text': item.get('color'),
-                        'is_stock_item': frappe.get_value("Item", pb_item.get('item_code'), "is_stock_item"),
-                        'belongs_to_product_bundle': 1,
-                        'product_bundle': is_product_bundle,
-                        'product_bundle_item_name': pb_item.get('name'),
-                        'bundle_parent_so': item.get('name')
-                    })
+                for pb_item in so_doc.get('packed_items'):
+                    if pb_item.get('parent_detail_docname') == item.get('name'):
+                        picking_list.append("items", {
+                            'item_code': pb_item.get('item_code'),
+                            'qty': pb_item.get('qty'),
+                            'uom': pb_item.get('uom'),
+                            'so_detail': item.get('name'),
+                            'description': pb_item.get('description'),
+                            'is_stock_item': frappe.get_value("Item", pb_item.get('item_code'), "is_stock_item"),
+                            'belongs_to_product_bundle': 1,
+                            'product_bundle': pb_item.get('parent_item'),
+                            'product_bundle_item_name': pb_item.get('name'),
+                            'bundle_parent_so': item.get('name')
+                        })
     try:
         picking_list.insert()
         return {'name': picking_list.name, 'success': 1, 'error': 0}
