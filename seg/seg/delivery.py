@@ -149,6 +149,8 @@ def create_picking_list(doc):
                             'product_bundle_item_name': pb_item.get('name'),
                             'bundle_parent_so': item.get('name')
                         })
+                #Mark Sales Order Item as picked
+                mark = frappe.db.set_value("Sales Order Item", item.get('name'),  "picking_list_qty", item.get('qty'))
     try:
         picking_list.insert()
         return {'name': picking_list.name, 'success': 1, 'error': 0}

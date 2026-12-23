@@ -840,11 +840,11 @@ def create_delivery_note(picking_list, items):
         picking_list_doc.save()
         return {'success': 1, 'name': delivery_note.name}
     except Exception as Err:
+        frappe.log_error("delivery_note", frappe.as_json(delivery_note.as_dict()))
         frappe.log_error("Stock Management Error", "EIn Fehler beim erstellen eines Lieferscheins ist aufgetreten:<br><br>{0}".format(Err))
         return {'success': 0}
 
 def add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=False):
-    frappe.log_error("item", item)
     delivery_note.append("items", {
                             'item_code': item.get('content').get('product_bundle') if prodcut_bundle else item.get('item_code'),
                             'qty': item_doc.get('qty') if prodcut_bundle else item_with_wh.get('qty'),
