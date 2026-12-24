@@ -807,11 +807,11 @@ def create_delivery_note(picking_list, items):
                         #Add Bundle Item to Packend Items
                         delivery_note = add_packed_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc)
                         #Add Bundle Parent to Items, if not done yet
-                        if not item.get('content').get('bundle_parent_so') in set_product_bundles:
+                        if item.get('content').get('bundle_parent_so') not in set_product_bundles:
                             set_product_bundles.append(item.get('content').get('bundle_parent_so'))
                             #Get Sales Order Item Information
                             item_doc = get_so_information(item.get('content').get('bundle_parent_so'))
-                            delivery_note = add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=True)
+                            delivery_note = add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, product_bundle=True)
             else:
                 delivery_note.append("items", {
                                         'item_code': item.get('item_code'),
@@ -847,14 +847,14 @@ def create_delivery_note(picking_list, items):
         frappe.log_error("Stock Management Error", "EIn Fehler beim erstellen eines Lieferscheins ist aufgetreten:<br><br>{0}".format(Err))
         return {'success': 0}
 
-def add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=False):
+def add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, product_bundle=False):
     delivery_note.append("items", {
-                            'item_code': item.get('content').get('product_bundle') if prodcut_bundle else item.get('item_code'),
-                            'qty': item_doc.get('qty') if prodcut_bundle else item_with_wh.get('qty'),
+                            'item_code': item.get('content').get('product_bundle') if product_bundle else item.get('item_code'),
+                            'qty': item_doc.get('qty') if product_bundle else item_with_wh.get('qty'),
                             'description': item_doc.get('description'),
-                            'warehouse': item_doc.get('warehouse') if prodcut_bundle else item_with_wh.get('warehouse'),
-                            'pl_detail': None if prodcut_bundle else item.get('content').get('pl_detail'),
-                            'so_detail': item_doc.get('name') if prodcut_bundle else item.get('content').get('so_detail'),
+                            'warehouse': item_doc.get('warehouse') if product_bundle else item_with_wh.get('warehouse'),
+                            'pl_detail': None if product_bundle else item.get('content').get('pl_detail'),
+                            'so_detail': item_doc.get('name') if product_bundle else item.get('content').get('so_detail'),
                             'against_sales_order': picking_list_doc.get('sales_order'),
                             'price_list_rate': item_doc.get('price_list_rate'),
                             'base_price_list_rate': item_doc.get('base_price_list_rate'),
