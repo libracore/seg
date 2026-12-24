@@ -218,11 +218,11 @@ def get_translated_child_group(item_group, language, root_call=False):
     groups = []
     lang_suffix = "_fr" if language == "fr" else ""
     if not root_call:
-        item_group = frappe.db.get_value("Item Group", {"item_group_name_{0}".format(lang_suffix): item_group}, "name")
+        item_group = frappe.db.get_value("Item Group", {"item_group_name{0}".format(lang_suffix): item_group}, "name")
 
     sub_groups = frappe.db.sql("""
                                 SELECT
-                                    `item_group_name_{lang}` AS `name`
+                                    `item_group_name{lang}` AS `name`
                                 FROM
                                     `tabItem Group`
                                 WHERE
