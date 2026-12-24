@@ -110,6 +110,7 @@ def create_picking_list(doc):
     so_doc = json.loads(doc)
     
     picking_list = frappe.new_doc("Picking List")
+    so_items_to_mark = []
 
     picking_list.sales_order = so_doc['name']
     picking_list.has_custom_labels = so_doc.get('has_custom_labels')
@@ -149,10 +150,14 @@ def create_picking_list(doc):
                             'product_bundle_item_name': pb_item.get('name'),
                             'bundle_parent_so': item.get('name')
                         })
-                #Mark Sales Order Item as picked
-                mark = frappe.db.set_value("Sales Order Item", item.get('name'),  "picking_list_qty", item.get('qty'))
+                #Track Bundle Parent SO Item to be marked as picked after insert
+                so_items_to_mark.append((item.get('name'), picking_list_qty))
     try:
         picking_list.insert()
+        #Mark Sales Order Items as picked only after the Picking List was created
+        for so_item_name, qty in so_items_to_mark:
+            current_qty = frappe.get_value("Sales Order Item", so_item_name, "picking_list_qty") or 0
+            frappe.db.set_value("Sales Order Item", so_item_name, "picking_list_qty", current_qty + qty)
         return {'name': picking_list.name, 'success': 1, 'error': 0}
     except Exception as Err:
         frappe.log_error("Picking List Creation Error", Err)
