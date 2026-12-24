@@ -418,4 +418,3 @@ function get_item_groups() {
         ]
     };
 }
-

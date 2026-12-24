@@ -14,7 +14,7 @@ frappe.ui.form.on('Sales Order',  {
         if (frm.doc.customer) {
             check_cash_discount(frm);
         }
-        
+        display_purchase_price_field(frm);
         //Set picked up if customer is marked as "always picks up"
         if (cur_frm.doc.__islocal) {
             if (frm.doc.customer) {
@@ -207,6 +207,29 @@ function create_picking_list(frm) {
                 frappe.set_route("Form", "Picking List", response.message.name);
             } else {
                 frappe.msgprint("Es ist ein Fehler beim erstellen der Picking List aufgetreten, ein Fehlerbericht wurde erstellt.")
+            }
+        }
+    });
+}
+
+function display_purchase_price_field(frm) {
+    frappe.call({
+        'method': 'frappe.client.get',
+        'args': {
+            'doctype': "SEG Settings",
+            'name': "SEG Settings"
+        },
+        'callback': function(response) {
+            if (response.message) {
+               cur_frm.fields_dict['items'].grid.grid_rows.forEach((grid_row)=> {
+                    grid_row.docfields.forEach((df)=>{
+                        if (df.fieldname == "purchase_price") {
+                            df.depends_on = `eval:doc.item_code == "${response.message.free_text_item}"`;
+                            df.reqd = 1;
+                        }
+                    });
+                });
+                cur_frm.refresh_field('items');
             }
         }
     });
