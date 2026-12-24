@@ -45,14 +45,17 @@ def get_item_locations(item_code):
     warehouses = frappe.get_all("Bin", filters={"item_code": item_code}, fields=["warehouse", "actual_qty"])
     
     #Return Information String
+    #Only warehouses with actual stock are listed (intentional filter);
+    #NULL actual_qty must not crash the comparison, and the separator is
+    #tracked by the first *listed* entry, not the row index
     if len(warehouses) > 0:
         wh_info = ""
-        for index, wh in enumerate(warehouses):
-            if wh.get('actual_qty') > 0:
-                if index == 0:
-                    wh_info += "{0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
-                else:
-                    wh_info += ", {0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
+        has_entries = False
+        for wh in warehouses:
+            if (wh.get('actual_qty') or 0) > 0:
+                entry = "{0}({1})".format(wh.get('warehouse'), cint(wh.get('actual_qty')))
+                wh_info += entry if not has_entries else ", " + entry
+                has_entries = True
     else:
         wh_info = None
     
