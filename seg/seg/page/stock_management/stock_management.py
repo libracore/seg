@@ -980,8 +980,8 @@ def update_picking_list(picking_list, item_code, new_amount, pl_detail, warehous
             item.picked_qty += flt(new_amount)
             #update warehouses
             item.warehouse_dict = warehouse_dict
-            #Update Sales Order Item
-            actual_so_qty = frappe.get_value("Sales Order Item", item.get('so_detail'), "picking_list_qty")
+            #Update Sales Order Item ('or 0': unclaimed rows have NULL picking_list_qty)
+            actual_so_qty = frappe.get_value("Sales Order Item", item.get('so_detail'), "picking_list_qty") or 0
             new_so_qty = actual_so_qty + flt(new_amount)
             so_item_update = frappe.db.set_value("Sales Order Item", item.get('so_detail'), "picking_list_qty", new_so_qty)
     
