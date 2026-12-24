@@ -2026,20 +2026,31 @@ class PickingList extends PickingPage {
     }
     
     create_delivery_note() {
-        frappe.call({
-            'method': 'seg.seg.page.stock_management.stock_management.create_delivery_note',
-            'args': {
-                'picking_list': this.picking_list,
-                'items': this.items
-            },
-            'callback': (response) => {
-                if ((response.message) && (response.message.success)) {
-                    this.show_success("Lieferschein " + response.message.name + " wurde erstellt.", "button-message", () => {frappe.stock_management.load_tab(frappe.stock_management.tab_instances.picking)});
-                } else {
-                    this.show_error("Es ist ein Fehler beim erstellen des Lieferscheins aufgetreten. Ein Fehlerbericht wurde erstellt.", "button-message");
-                }
+        //Check if Product Bundles are complete
+        let miss = false;
+        for (let i = 0; i < this.items.length; i++) {
+            if ((this.items[i].content.belongs_to_product_bundle) && (this.items[i].content.stored_qty != this.items[i].content.qty)) {
+                miss = true
             }
-        });
+        }
+        if (miss) {
+            this.show_error("Produkt-Bundle ist nicht komplett.", "button-message");
+        } else {
+            frappe.call({
+                'method': 'seg.seg.page.stock_management.stock_management.create_delivery_note',
+                'args': {
+                    'picking_list': this.picking_list,
+                    'items': this.items
+                },
+                'callback': (response) => {
+                    if ((response.message) && (response.message.success)) {
+                        this.show_success("Lieferschein " + response.message.name + " wurde erstellt.", "button-message", () => {frappe.stock_management.load_tab(frappe.stock_management.tab_instances.picking)});
+                    } else {
+                        this.show_error("Es ist ein Fehler beim erstellen des Lieferscheins aufgetreten. Ein Fehlerbericht wurde erstellt.", "button-message");
+                    }
+                }
+            });
+        }
     }
 }
 

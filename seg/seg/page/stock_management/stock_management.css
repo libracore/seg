@@ -506,6 +506,13 @@
     font-weight: bold;
 }
 
+.product-bundle-info {
+    font-size: 13px;
+    color: #0000ff;
+    margin-bottom: 10px;
+    line-height: 1.2;
+}
+
 .item-alternative {
     font-size: 13px;
     color: #B71C1C;

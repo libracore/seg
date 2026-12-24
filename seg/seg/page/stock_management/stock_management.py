@@ -541,7 +541,11 @@ def get_picking_list_items(picking_list, item=False):
                 `tabPicking List Item`.`so_detail` AS `so_detail`,
                 `tabPicking List Item`.`picked_qty` AS `picked_qty`,
                 `tabPicking List Item`.`warehouse_dict` AS `warehouse_dict`,
-                `tabPicking List Item`.`is_stock_item` AS `is_stock_item`
+                `tabPicking List Item`.`is_stock_item` AS `is_stock_item`,
+                `tabPicking List Item`.`belongs_to_product_bundle` AS `belongs_to_product_bundle`,
+                `tabPicking List Item`.`product_bundle` AS `product_bundle`,
+                `tabPicking List Item`.`product_bundle_item_name` AS `product_bundle_item_name`,
+                `tabPicking List Item`.`bundle_parent_so` AS `bundle_parent_so`
             FROM
                 `tabPicking List Item`
             LEFT JOIN
@@ -589,7 +593,11 @@ def get_picking_list_items(picking_list, item=False):
                                 'additional_text': item.get('additional_text'),
                                 'is_stock_item': item.get('is_stock_item'),
                                 'item_alternative': item_alternative.get('item_code') if item_alternative else None,
-                                'alternative_warehouses': alternative_warehouses if item_alternative else None
+                                'alternative_warehouses': alternative_warehouses if item_alternative else None,
+                                'belongs_to_product_bundle': item.get('belongs_to_product_bundle'),
+                                'product_bundle': item.get('product_bundle'),
+                                'product_bundle_item_name': item.get('product_bundle_item_name'),
+                                'bundle_parent_so': item.get('bundle_parent_so')
                             }}
                 
                 response.append(item_response)
@@ -782,55 +790,25 @@ def create_delivery_note(picking_list, items):
     delivery_note.items = []
     
     #Add Items
+    set_product_bundles = []
     for item in items:
         if item.get('content').get('stored_qty') > 0:
             #Get Sales Order Item Information
-            item_doc = frappe.db.get_value(
-                "Sales Order Item",
-                item.get('content').get('so_detail'),
-                [
-                    "price_list_rate",
-                    "description",
-                    "color",
-                    "base_price_list_rate",
-                    "margin_type",
-                    "margin_rate_or_amount",
-                    "rate_with_margin",
-                    "discount_percentage",
-                    "discount_amount",
-                    "distributed_discount_amount",
-                    "base_rate_with_margin",
-                    "rate",
-                    "base_rate"
-                ],
-                as_dict=True
-            )
-            
+            item_doc = get_so_information(item.get('content').get('so_detail'))
             #Add Delivery Note Item
             if item.get('content').get('is_stock_item'):
                 for item_with_wh in item.get('content').get('warehouses'):
-                    delivery_note.append("items", {
-                                            'item_code': item.get('item_code'),
-                                            'qty': item_with_wh.get('qty'),
-                                            'description': item_doc.get('description'),
-                                            'warehouse': item_with_wh.get('warehouse'),
-                                            'pl_detail': item.get('content').get('pl_detail'),
-                                            'so_detail': item.get('content').get('so_detail'),
-                                            'against_sales_order': picking_list_doc.get('sales_order'),
-                                            'price_list_rate': item_doc.get('price_list_rate'),
-                                            'base_price_list_rate': item_doc.get('base_price_list_rate'),
-                                            'margin_type': item_doc.get('margin_type'),
-                                            'margin_rate_or_amount': item_doc.get('margin_rate_or_amount'),
-                                            'rate_with_margin': item_doc.get('rate_with_margin'),
-                                            'discount_percentage': item_doc.get('discount_percentage'),
-                                            'discount_amount': item_doc.get('discount_amount'),
-                                            'distributed_discount_amount': item_doc.get('distributed_discount_amount'),
-                                            'base_rate_with_margin': item_doc.get('base_rate_with_margin'),
-                                            'rate': item_doc.get('rate'),
-                                            'base_rate': item_doc.get('base_rate'),
-                                            'picked_up': delivery_note.get('picked_up'),
-                                            'color': item_doc.get('color')
-                                        })
+                    if not item.get('content').get('belongs_to_product_bundle'):
+                        delivery_note = add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc)
+                    else:
+                        #Add Bundle Item to Packend Items
+                        delivery_note = add_packed_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc)
+                        #Add Bundle Parent to Items, if not done yet
+                        if not item.get('content').get('bundle_parent_so') in set_product_bundles:
+                            set_product_bundles.append(item.get('content').get('bundle_parent_so'))
+                            #Get Sales Order Item Information
+                            item_doc = get_so_information(item.get('content').get('bundle_parent_so'))
+                            delivery_note = add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=True)
             else:
                 delivery_note.append("items", {
                                         'item_code': item.get('item_code'),
@@ -862,9 +840,74 @@ def create_delivery_note(picking_list, items):
         picking_list_doc.save()
         return {'success': 1, 'name': delivery_note.name}
     except Exception as Err:
+        frappe.log_error("delivery_note", frappe.as_json(delivery_note.as_dict()))
         frappe.log_error("Stock Management Error", "EIn Fehler beim erstellen eines Lieferscheins ist aufgetreten:<br><br>{0}".format(Err))
         return {'success': 0}
 
+def add_delivery_note_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc, prodcut_bundle=False):
+    delivery_note.append("items", {
+                            'item_code': item.get('content').get('product_bundle') if prodcut_bundle else item.get('item_code'),
+                            'qty': item_doc.get('qty') if prodcut_bundle else item_with_wh.get('qty'),
+                            'description': item_doc.get('description'),
+                            'warehouse': item_doc.get('warehouse') if prodcut_bundle else item_with_wh.get('warehouse'),
+                            'pl_detail': None if prodcut_bundle else item.get('content').get('pl_detail'),
+                            'so_detail': item_doc.get('name') if prodcut_bundle else item.get('content').get('so_detail'),
+                            'against_sales_order': picking_list_doc.get('sales_order'),
+                            'price_list_rate': item_doc.get('price_list_rate'),
+                            'base_price_list_rate': item_doc.get('base_price_list_rate'),
+                            'margin_type': item_doc.get('margin_type'),
+                            'margin_rate_or_amount': item_doc.get('margin_rate_or_amount'),
+                            'rate_with_margin': item_doc.get('rate_with_margin'),
+                            'discount_percentage': item_doc.get('discount_percentage'),
+                            'discount_amount': item_doc.get('discount_amount'),
+                            'distributed_discount_amount': item_doc.get('distributed_discount_amount'),
+                            'base_rate_with_margin': item_doc.get('base_rate_with_margin'),
+                            'rate': item_doc.get('rate'),
+                            'base_rate': item_doc.get('base_rate'),
+                            'picked_up': delivery_note.get('picked_up'),
+                            'color': item_doc.get('color')
+                        })
+    return delivery_note
+
+def add_packed_item(delivery_note, item, item_with_wh, item_doc, picking_list_doc):
+    packed_item_doc = frappe.get_doc("Packed Item", item.get('content').get('product_bundle_item_name'))
+    
+    delivery_note.append("packed_items", {
+                            'parent_item': packed_item_doc.get('parent_item'),
+                            'item_code': packed_item_doc.get('item_code'),
+                            'qty': item_with_wh.get('qty'),
+                            'description': packed_item_doc.get('description'),
+                            'warehouse': item_with_wh.get('warehouse'),
+                            'rate': packed_item_doc.get('rate')
+                        })
+    return delivery_note
+
+def get_so_information(so_detail):
+    return frappe.db.get_value(
+                "Sales Order Item",
+                so_detail,
+                [
+                    "name",
+                    "price_list_rate",
+                    "description",
+                    "qty",
+                    "color",
+                    "base_price_list_rate",
+                    "margin_type",
+                    "margin_rate_or_amount",
+                    "rate_with_margin",
+                    "discount_percentage",
+                    "discount_amount",
+                    "distributed_discount_amount",
+                    "base_rate_with_margin",
+                    "rate",
+                    "base_rate",
+                    "warehouse"
+                ],
+                as_dict=True
+            )
+    
+    
 @frappe.whitelist()
 def add_new_barcode(item, barcode):
     #Check if Barcode already has been used
