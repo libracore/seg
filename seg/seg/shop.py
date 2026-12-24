@@ -221,18 +221,21 @@ def get_translated_child_group(item_group, language, root_call=False):
         item_group = frappe.db.get_value("Item Group", {"item_group_name{0}".format(lang_suffix): item_group}, "name")
 
     sub_groups = frappe.db.sql("""
-                                SELECT
-                                    `item_group_name{lang}` AS `name`
-                                FROM
-                                    `tabItem Group`
-                                WHERE
-                                    `parent_item_group` = %s
-                                AND
-                                    `is_group` = 1
-                                AND
-                                    `show_in_website` = 1
-                                ORDER BY
-                                    `weightage` DESC""".format(lang=lang_suffix), item_group, as_dict=True)
+        SELECT
+            `item_group_name{lang}` AS `name`
+        FROM
+            `tabItem Group`
+        WHERE
+            `parent_item_group` = %(item_group)s
+        AND
+            `is_group` = 1
+        AND
+            `show_in_website` = 1
+        ORDER BY
+            `weightage` DESC""".format(lang=lang_suffix), 
+        {'item_group': item_group}, 
+        as_dict=True
+    )
     for s in sub_groups:
         sg = {}
         sg[s['name']] = get_translated_child_group(s['name'], language)
@@ -528,8 +531,8 @@ def get_addresses():
                                        AND `tA1`.`link_doctype` = "Customer" 
                                        AND `tA1`.`link_name` = `tC1`.`link_name`
         LEFT JOIN `tabAddress` ON `tabAddress`.`name` = `tA1`.`parent`
-        WHERE `tabContact`.`user` = %s;
-    """, frappe.session.user, as_dict=True)
+        WHERE `tabContact`.`user` = %(user)s;
+    """, {'user': frappe.session.user}, as_dict=True)
     return addresses
 
 def get_session_customers(user=None):
@@ -790,8 +793,8 @@ def get_profile():
                                        AND `tC1`.`link_doctype` = "Customer" 
                                        AND `tC1`.`parent` = `tabContact`.`name`
         JOIN `tabCustomer` ON `tabCustomer`.`name` = `tC1`.`link_name`
-        WHERE `tabContact`.`user` = %s;
-    """, frappe.session.user, as_dict=True)
+        WHERE `tabContact`.`user` = %(user)s;
+    """, {'user': frappe.session.user}, as_dict=True)
     return profile
 
 @frappe.whitelist()
@@ -831,10 +834,10 @@ def get_visualisations():
                                        AND `tC1`.`link_doctype` = "Customer" 
                                        AND `tC1`.`parent` = `tabContact`.`name`
         JOIN `tabVisualisation` ON `tabVisualisation`.`customer` = `tC1`.`link_name`
-        WHERE `tabContact`.`user` = %s
+        WHERE `tabContact`.`user` = %(user)s
         GROUP BY `tabVisualisation`.`name`
         ORDER BY `tabVisualisation`.`date` DESC;
-    """, frappe.session.user, as_dict=True)
+    """, {'user': frappe.session.user}, as_dict=True)
     for v in visualisations:
         v['before_images'] = (v['before_images'] or "").split("::")
         v['after_images'] = (v['after_images'] or "").split("::")
@@ -1209,12 +1212,15 @@ def get_favorite_items(language="de"):
             FROM `tabItem`
             WHERE (`show_in_website` = 1 OR `show_variant_in_website`)
               AND `is_sample` = 0
-              AND `_liked_by` LIKE %s
+              AND `_liked_by` LIKE %(user)s
         ) AS `raw`
         GROUP BY `item_code`
         ORDER BY `weightage` DESC
         LIMIT 20
-        ;""".format(lang = "_fr" if language == "fr" else ""), f"%{frappe.session.user}%", as_dict=True)
+        ;""".format(lang = "_fr" if language == "fr" else ""), 
+        {'user': f"%{frappe.session.user}%"}, 
+        as_dict=True
+    )
     return products
     
 @frappe.whitelist()
